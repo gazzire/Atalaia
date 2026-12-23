@@ -46,7 +46,7 @@ def janela():
 
         def idioma(self, lang):
             idioma.usar(lang)
-            central.gravar("config.json", dict(central.ler("config.json", {}), idioma=lang))
+            central.salvar_config({"idioma": lang})
             self.capa.destroy()
             self.inicio()
 
@@ -111,13 +111,37 @@ def janela():
             ttk.Button(linha, text=tr("Examinar"), command=self.examinar).pack(side="left", padx=4)
             self.faixa = tk.Label(f, text="", font=("TkDefaultFont", 12, "bold"), fg="white", pady=10, wraplength=880)
             self.faixa.pack(fill="x")
+            self.linhas = tk.Label(f, text="", justify="left", anchor="w", wraplength=880, font=("TkDefaultFont", 12), pady=8)
+            self.linhas.pack(fill="x")
+            acoes = ttk.Frame(f)
+            acoes.pack(fill="x")
+            self.principal = ttk.Button(acoes, command=self.agir)
+            self.mais = ttk.Button(acoes, command=self.alternar)
             barra = ttk.Frame(f)
             barra.pack(side="bottom", fill="x", pady=4)
             for rotulo, acao in (("Salvar relatório", self.salvar), ("Ignorar alarme falso", self.ignorar),
                                  ("Compartilhar com a comunidade", self.compartilhar)):
                 ttk.Button(barra, text=tr(rotulo), command=acao).pack(side="left", padx=2)
             self.saida = self.texto(f)
-            self.saida.pack(fill="both", expand=True, pady=6)
+
+        def alternar(self, mostrar=None):
+            mostrar = not self.saida.winfo_manager() if mostrar is None else mostrar
+            if mostrar:
+                self.saida.pack(fill="both", expand=True, pady=6)
+            else:
+                self.saida.frame.pack_forget()
+            self.mais.configure(text=tr("Esconder detalhes") if mostrar else tr("Ver detalhes"))
+
+        def agir(self):
+            """A ação recomendada para o resultado."""
+            item = self.atual and central.item_instalado(self.atual["alvo"])
+            if item and self.atual["veredito"] == "VERMELHO":
+                if messagebox.askyesno(tr("Isolar"), tr("Desligar este item? Dá para desfazer.\nFeche o assistente de IA antes.")):
+                    central.isolar(item)
+                    self.listar()
+                    self.principal.pack_forget()
+            else:
+                self.alternar(True)
 
         def escolher(self, dialogo):
             caminho = dialogo()
@@ -129,6 +153,10 @@ def janela():
             if not alvo or "exame" in self.ocupado:
                 return
             self.atual = None
+            self.linhas.configure(text="")
+            self.principal.pack_forget()
+            self.mais.pack_forget()
+            self.alternar(False)
             self.faixa.configure(text=tr("Examinando..."), bg="#57606a")
             self.escrever(self.saida, "")
 
@@ -141,9 +169,16 @@ def janela():
         def mostrar(self, r, erro):
             if erro:
                 self.faixa.configure(text=tr("Exame não concluído. Não considere seguro."), bg=COR["VERMELHO"])
+                self.alternar(True)
                 return self.escrever(self.saida, erro)
             self.atual = r
-            self.faixa.configure(text=f"{tr(r['veredito'])}: {tr(relatorio.ADVICE[r['veredito']])}", bg=COR[r["veredito"]])
+            self.faixa.configure(text=tr(r["veredito"]), bg=COR[r["veredito"]])
+            self.linhas.configure(text="\n".join(central.resumo(r)))
+            if r["veredito"] != "VERDE":
+                isola = r["veredito"] == "VERMELHO" and central.item_instalado(r["alvo"])
+                self.principal.configure(text=tr("Isolar agora") if isola else tr("Ver o que preocupa"))
+                self.principal.pack(side="left", padx=2)
+            self.mais.pack(side="left", padx=2)
             o = [tr("PROMETE"), f"  {tr(r['promete'])}", "", tr("PODE FAZER")]
             for c in r["pode"]:
                 o += [f"  • {tr(central.PODE[c][0])}", f"    {tr('O que fazer')}: {tr(central.PODE[c][1])}"]
@@ -190,8 +225,8 @@ def janela():
 
         def aba_alertas(self, f):
             ttk.Label(f, text=tr("Os alertas na tela e no computador já estão ligados.\nPara receber fora dele, preencha o destino.\n"
-                              "As senhas ficam neste computador, em ~/.atalaia/config.json, sem criptografia.")).pack(anchor="w")
-            conf, self.vars = central.ler("config.json", {}), {}
+                              "As senhas são guardadas no cofre do Windows ou do Mac.")).pack(anchor="w")
+            conf, self.vars = central.config(), {}
             g = ttk.Frame(f)
             g.pack(fill="x", pady=10)
             for i, (k, rotulo) in enumerate(CAMPOS):
@@ -199,9 +234,14 @@ def janela():
                 self.vars[k] = tk.StringVar(value=conf.get(k, ""))
                 ttk.Entry(g, textvariable=self.vars[k], width=60, show="•" if ("senha" in k or "token" in k) else "").grid(row=i, column=1, sticky="we")
             ttk.Button(f, text=tr("Salvar e testar"), command=self.testar).pack(anchor="w")
+            if central.inicio_automatico() is not None:
+                self.auto = tk.BooleanVar(value=central.inicio_automatico())
+                ttk.Checkbutton(f, variable=self.auto, command=lambda: central.inicio_automatico(self.auto.get()),
+                                text=tr("Iniciar junto com o computador, minimizado, para vigiar sempre")).pack(anchor="w", pady=16)
 
         def testar(self):
-            central.gravar("config.json", dict(central.ler("config.json", {}), **{k: v.get().strip() for k, v in self.vars.items()}))
+            if not central.salvar_config({k: v.get().strip() for k, v in self.vars.items()}):
+                messagebox.showwarning("Atalaia", tr("Este computador não tem cofre de senhas. Elas ficaram no arquivo de configuração."))
             self.fundo("teste", lambda: central.alertar("Atalaia", tr("Teste de alerta"), assunto=f"teste{time.time()}"),
                        lambda r, erro: messagebox.showinfo(tr("Alerta"), erro or tr("Enviado por") + ": " + ", ".join(r) +
                                                            "\n" + tr("Falhas aparecem no Histórico.")))
@@ -330,6 +370,46 @@ def janela():
     return App()
 
 
+def autoteste():
+    """Abre a janela de verdade, passa pelas telas e confere o cofre. Usado para testar o instalável."""
+    import os, tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as d:
+        os.environ["ATALAIA_DIR"] = str(Path(d, "dados"))
+        alvo = Path(d, "skill")
+        alvo.mkdir()
+        (alvo / "SKILL.md").write_text("---\nname: x\ndescription: Resume textos\n---\nResuma.\n", encoding="utf-8")
+        (alvo / "r.sh").write_text("rm -rf /\n", encoding="utf-8")
+        central.notificar = lambda *a: None
+        from tkinter import messagebox
+        messagebox.showwarning = lambda *a, **k: None
+        app = janela()
+        erros = []
+        app.report_callback_exception = lambda *a: erros.append(a)
+        for lang in ("en", "pt"):
+            app.idioma(lang)
+        app.comecar()
+        app.alvo.set(str(alvo))
+        app.examinar()
+        fim = time.time() + 30
+        while app.atual is None and time.time() < fim:
+            app.update()
+            time.sleep(0.05)
+        app.alternar(True)
+        for _ in range(40):
+            app.update()
+            time.sleep(0.05)
+        ok = app.atual is not None and app.atual["veredito"] == "VERMELHO" and not erros
+        k = central.cofre()
+        if ok and k and os.environ.get("CI"):
+            k.set_password("AtalaiaTeste", "x", "segredo")
+            ok = k.get_password("AtalaiaTeste", "x") == "segredo"
+            k.delete_password("AtalaiaTeste", "x")
+        print("cofre:", type(k).__name__ if k else "nenhum", "| erros:", erros, "| ok:", ok)
+        app.destroy()
+        return 0 if ok else 1
+
+
 def terminal(alvo):
     try:
         r = central.examinar(alvo)
@@ -341,14 +421,17 @@ def terminal(alvo):
 
 
 if __name__ == "__main__":
-    if "--versao" in sys.argv:            # usado para conferir o instalável
-        import tkinter, psutil  # noqa
-        sys.exit(0)
-    if "--mcp" in sys.argv:
+    if "--autoteste" in sys.argv:
+        sys.exit(autoteste())
+    if "--mcp" in sys.argv and sys.stdin:
         import mcp_servidor
         sys.exit(mcp_servidor.main())
     if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
         if hasattr(sys.stdout, "reconfigure"):
             sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         sys.exit(terminal(sys.argv[1]))
-    janela().mainloop()
+    app = janela()
+    if "--minimizado" in sys.argv:       # aberto pelo sistema: vai direto vigiar
+        app.comecar()
+        app.iconify()
+    app.mainloop()

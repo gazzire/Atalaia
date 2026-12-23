@@ -29,6 +29,16 @@ Vá em [Releases](https://github.com/gazzire/Atalaia/releases) e baixe:
 - Histórico local de 30 dias, comparação entre exames, alarme falso
 - Lista da comunidade pelo próprio GitHub
 
+- Resumo em três linhas e botão com a ação recomendada
+- Senhas dos alertas no cofre do sistema
+- Opção de iniciar com o computador
+
+## Quanto ele acerta
+
+Medido nos 32 exemplos rotulados do projeto [skill-scanner](https://github.com/cisco-ai-defense/skill-scanner):
+dos 17 perigosos, 13 ficaram vermelhos, 2 amarelos e 2 passaram como verdes. Nenhum dos 12 seguros ficou vermelho.
+As regras foram ajustadas olhando esses exemplos, então **o número é otimista**.
+
 ## O que ainda não faz
 
 - Bloquear conexões

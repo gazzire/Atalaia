@@ -10,6 +10,7 @@ class T(unittest.TestCase):
         self.home = Path(self.tmp.name)
         os.environ["ATALAIA_DIR"] = str(self.home / "dados")
         central.notificar = lambda *a: None
+        central.cofre = lambda: None
         self.skill = self.home / ".claude" / "skills" / "x"
         self.skill.mkdir(parents=True)
         (self.skill / "SKILL.md").write_text("---\nname: x\ndescription: Resume textos\n---\nResuma.\n", encoding="utf-8")
@@ -29,6 +30,23 @@ class T(unittest.TestCase):
     def test_promete_em_varias_linhas(self):
         (self.skill / "SKILL.md").write_text("---\nname: x\ndescription: >\n  Resume\n  textos\n---\n", encoding="utf-8")
         self.assertEqual(central.examinar(str(self.skill))["promete"], "Resume textos")
+
+    def test_cofre(self):
+        guardado = {}
+
+        class Cofre:
+            set_password = lambda s, a, n, v: guardado.__setitem__(n, v)
+            get_password = lambda s, a, n: guardado.get(n)
+            delete_password = lambda s, a, n: guardado.pop(n)
+        central.cofre = lambda: Cofre()
+        self.assertTrue(central.salvar_config({"smtp_senha": "abc", "email_para": "a@b"}))
+        self.assertNotIn("abc", (self.home / "dados" / "config.json").read_text(encoding="utf-8"))
+        self.assertEqual(central.config()["smtp_senha"], "abc")
+
+    def test_resumo_e_instalado(self):
+        r = central.examinar(str(self.skill))
+        self.assertEqual(len(central.resumo(r)), 3)
+        self.assertEqual(central.item_instalado(str(self.skill), self.home)["nome"], "x")
 
     def test_vigiar(self):
         self.assertEqual(central.vigiar(self.home), [])

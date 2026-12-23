@@ -1,9 +1,9 @@
 """O que o app faz além do exame: histórico, instalados, isolamento, alertas, rede, comunidade."""
-import base64, hashlib, json, os, shutil, smtplib, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+import hashlib, json, os, shutil, smtplib, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 from email.message import EmailMessage
 from pathlib import Path
 
-import motor, relatorio
+import idioma, motor, relatorio
 
 REPO = "gazzire/Atalaia"
 LISTA = f"https://raw.githubusercontent.com/{REPO}/main/comunidade.json"
@@ -23,6 +23,113 @@ PODE = {  # o que significa e o que fazer, em português simples
 }
 
 
+TRAVA = threading.RLock()     # vigilância, rede e alertas gravam ao mesmo tempo
+SEGREDOS = ("webhook", "telegram_token", "smtp_senha")
+
+
+def cofre():
+    """Cofre de senhas do Windows ou do Mac. None se não houver."""
+    try:
+        import keyring
+        from keyring.backends import fail
+        k = keyring.get_keyring()
+        return None if isinstance(k, fail.Keyring) or getattr(k, "priority", 0) <= 0 else k
+    except Exception:
+        return None
+
+
+def config():
+    c, k = ler("config.json", {}), cofre()
+    if k:
+        for nome in SEGREDOS:
+            try:
+                c[nome] = k.get_password("Atalaia", nome) or c.get(nome, "")
+            except Exception:
+                pass
+    return c
+
+
+def salvar_config(novos):
+    """Senhas vão para o cofre. Sem cofre, ficam no arquivo e a tela avisa."""
+    with TRAVA:
+        c, k, no_cofre = dict(ler("config.json", {}), **novos), cofre(), True
+        for nome in SEGREDOS:
+            if nome not in c:
+                continue
+            try:
+                if not k:
+                    raise OSError("sem cofre")
+                if c[nome]:
+                    k.set_password("Atalaia", nome, c[nome])
+                elif k.get_password("Atalaia", nome):
+                    k.delete_password("Atalaia", nome)
+                del c[nome]
+            except Exception:
+                no_cofre = False
+        gravar("config.json", c)
+        return no_cofre
+
+
+def comando_inicio():
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--minimizado"]
+    exe = Path(sys.executable)
+    w = exe.with_name("pythonw.exe")
+    return [str(w if w.exists() else exe), str(Path(__file__).with_name("atalaia.py")), "--minimizado"]
+
+
+def agente_mac(home=None):
+    return Path(home or Path.home()) / "Library" / "LaunchAgents" / "br.atalaia.plist"
+
+
+def inicio_automatico(ligar=None):
+    """Sem argumento, informa se está ligado. Vem desligado: quem liga é a pessoa."""
+    if sys.platform == "win32":
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
+                            winreg.KEY_READ | winreg.KEY_SET_VALUE) as r:
+            if ligar is True:
+                winreg.SetValueEx(r, "Atalaia", 0, winreg.REG_SZ, subprocess.list2cmdline(comando_inicio()))
+            elif ligar is False:
+                try:
+                    winreg.DeleteValue(r, "Atalaia")
+                except FileNotFoundError:
+                    pass
+            try:
+                winreg.QueryValueEx(r, "Atalaia")
+                return True
+            except FileNotFoundError:
+                return False
+    if sys.platform == "darwin":
+        p = agente_mac()
+        if ligar is True:
+            import plistlib
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(plistlib.dumps({"Label": "br.atalaia", "ProgramArguments": comando_inicio(), "RunAtLoad": True}))
+        elif ligar is False:
+            p.unlink(missing_ok=True)
+        return p.exists()
+    return None                     # outro sistema: não oferecido
+
+
+def resumo(r):
+    """Três linhas e a ação recomendada."""
+    curto = [idioma.tr(PODE[c][0]) for c in ("ordem", "segredo", "envio", "apagar", "vazado", "persistencia", "comando") if c in r["pode"]]
+    risco = " ".join(curto[:2]) or idioma.tr("Nada detectado no código ou nas instruções.")
+    faca = idioma.tr(relatorio.ADVICE[r["veredito"]])
+    return [f"{idioma.tr('Promete')}: {idioma.tr(r['promete'])[:160]}", f"{idioma.tr('Risco')}: {risco}",
+            f"{idioma.tr('Faça')}: {faca}"]
+
+
+def item_instalado(alvo, home=None):
+    """O item instalado que corresponde ao que foi examinado, se houver."""
+    try:
+        a = Path(alvo).resolve()
+    except OSError:
+        return None
+    return next((i for i in instalados(home) if i["tipo"] != "mcp" and Path(i["caminho"]).resolve() == a), None)
+
+
 def base():
     d = Path(os.environ.get("ATALAIA_DIR") or Path.home() / ".atalaia")
     d.mkdir(parents=True, exist_ok=True)
@@ -37,18 +144,20 @@ def ler(nome, padrao):
 
 
 def gravar(nome, dado):
-    p = base() / nome
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(dado, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, p)
+    with TRAVA:
+        p = base() / nome
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(dado, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, p)
 
 
 def registrar(tipo, texto, **extra):
     """Histórico local, guardado por 30 dias."""
-    h = [e for e in ler("historico.json", []) if time.time() - e["quando"] < 30 * 86400]
-    h.append(dict(quando=time.time(), tipo=tipo, texto=motor.clean(texto, 300), **extra))
-    gravar("historico.json", h[-3000:])
+    with TRAVA:
+        h = [e for e in ler("historico.json", []) if time.time() - e["quando"] < 30 * 86400]
+        h.append(dict(quando=time.time(), tipo=tipo, texto=motor.clean(texto, 300), **extra))
+        gravar("historico.json", h[-3000:])
 
 
 def apagar_historico():
@@ -277,17 +386,18 @@ def notificar(titulo, texto):
 def alertar(titulo, texto, enviar=None, assunto=None):
     """Avisa no computador e nos destinos cadastrados. Não repete em 24h; no máximo 10 por hora."""
     agora = time.time()
-    estado = {k: t for k, t in ler("alertas.json", {}).items() if agora - t < 86400}
-    k = hashlib.sha256((assunto or titulo + texto).encode()).hexdigest()
-    if k in estado:
-        return ["repetido"]
-    if sum(agora - t < 3600 for t in estado.values()) >= 10:
-        return ["limite por hora"]
-    estado[k] = agora
-    gravar("alertas.json", estado)
+    with TRAVA:
+        estado = {k: t for k, t in ler("alertas.json", {}).items() if agora - t < 86400}
+        k = hashlib.sha256((assunto or titulo + texto).encode()).hexdigest()
+        if k in estado:
+            return ["repetido"]
+        if sum(agora - t < 3600 for t in estado.values()) >= 10:
+            return ["limite por hora"]
+        estado[k] = agora
+        gravar("alertas.json", estado)
     registrar("alerta", f"{titulo}: {texto}")
     notificar(titulo, texto)
-    feitos, c = ["computador"], ler("config.json", {})
+    feitos, c = ["computador"], config()
     msg = f"{motor.clean(titulo)}\n{motor.clean(texto, 800)}"
 
     def postar(url, corpo):

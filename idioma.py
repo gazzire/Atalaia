@@ -78,6 +78,10 @@ EN = {
 "Troca a fonte de onde os pacotes são baixados": "Changes where packages are downloaded from",
 "Instala pacote direto de um endereço da internet": "Installs a package straight from an internet address",
 "Monta consulta ao banco misturando o texto recebido (falha de segurança)": "Builds a database query with raw input (security flaw)",
+"Promete": "Promises", "Risco": "Risk", "Faça": "Do", "Ver detalhes": "Show details", "Esconder detalhes": "Hide details",
+"Isolar agora": "Isolate now", "Ver o que preocupa": "Show what is worrying",
+"Iniciar junto com o computador, minimizado, para vigiar sempre": "Start with the computer, minimized, to keep watching",
+"Este computador não tem cofre de senhas. Elas ficaram no arquivo de configuração.": "This computer has no password vault. They were kept in the config file.",
 "VERDE": "GREEN", "AMARELO": "YELLOW", "VERMELHO": "RED",
 "Alvo": "Target", "Achados": "Findings", "altos": "high", "médios": "medium", "informativos": "informational",
 "Recomendação": "Recommendation", "O que é": "What it is", "Não reconhecido como MCP, skill ou agente.": "Not recognized as MCP, skill or agent.",
@@ -131,8 +135,8 @@ EN = {
 "Por que é alarme falso?": "Why is it a false alarm?", "Compartilhar": "Share",
 "Vai abrir o GitHub com o nome, o veredito e a impressão digital. Nada é publicado até você confirmar lá. Abrir?":
     "This opens GitHub with the name, verdict and fingerprint. Nothing is published until you confirm there. Open?",
-"Os alertas na tela e no computador já estão ligados.\nPara receber fora dele, preencha o destino.\nAs senhas ficam neste computador, em ~/.atalaia/config.json, sem criptografia.":
-    "On-screen and computer alerts are already on.\nTo receive them elsewhere, fill in a destination.\nPasswords stay on this computer, in ~/.atalaia/config.json, unencrypted.",
+"Os alertas na tela e no computador já estão ligados.\nPara receber fora dele, preencha o destino.\nAs senhas são guardadas no cofre do Windows ou do Mac.":
+    "On-screen and computer alerts are already on.\nTo receive them elsewhere, fill in a destination.\nPasswords are kept in the Windows or Mac vault.",
 "Webhook (n8n, Slack, Discord)": "Webhook (n8n, Slack, Discord)", "Telegram: token do bot": "Telegram: bot token",
 "Telegram: ID da conversa": "Telegram: chat ID", "E-mail: servidor SMTP (porta 465)": "Email: SMTP server (port 465)",
 "E-mail: usuário": "Email: user", "E-mail: senha de aplicativo": "Email: app password", "E-mail: enviar para": "Email: send to",

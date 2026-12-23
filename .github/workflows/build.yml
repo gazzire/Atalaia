@@ -17,24 +17,26 @@ jobs:
           - os: macos-latest
             nome: Mac
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install psutil pyinstaller
+      - run: pip install psutil keyring pyinstaller
       - run: python -m unittest discover -s tests
+      - run: python atalaia.py --autoteste
       - if: matrix.nome == 'Windows'
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --onefile --windowed --name Atalaia atalaia.py
-          $p = Start-Process dist/Atalaia.exe -ArgumentList '--versao' -Wait -PassThru
+          pyinstaller --noconfirm --onefile --windowed --name Atalaia --collect-submodules keyring --copy-metadata keyring atalaia.py
+          $p = Start-Process dist/Atalaia.exe -ArgumentList '--autoteste' -Wait -PassThru
           if ($p.ExitCode -ne 0) { exit 1 }
           Compress-Archive dist/Atalaia.exe Atalaia-Windows.zip
       - if: matrix.nome == 'Mac'
         run: |
-          pyinstaller --noconfirm --windowed --name Atalaia atalaia.py
-          dist/Atalaia.app/Contents/MacOS/Atalaia --versao
+          pyinstaller --noconfirm --windowed --name Atalaia --collect-submodules keyring --copy-metadata keyring atalaia.py
+          dist/Atalaia.app/Contents/MacOS/Atalaia --autoteste
           ditto -c -k --keepParent dist/Atalaia.app Atalaia-Mac.zip
       - uses: actions/upload-artifact@v4
         with:
