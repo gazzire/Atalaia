@@ -1,3 +1,5 @@
+<p align="center"><img src="imagens/capa.gif" alt="Atalaia: estrelas não são sinal de segurança" width="960"></p>
+
 # Atalaia
 
 **Avisa antes do perigo entrar.** *Warns you before danger gets in.*
