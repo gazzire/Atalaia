@@ -17,6 +17,11 @@ jobs:
           - os: macos-latest
             nome: Mac
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -42,18 +47,8 @@ jobs:
         with:
           name: Atalaia-${{ matrix.nome }}
           path: Atalaia-${{ matrix.nome }}.zip
-  publicar:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          merge-multiple: true
-      - run: |
-          gh release view v0.1.0 >/dev/null 2>&1 || gh release create v0.1.0 --title "Atalaia 0.1" --target "$GITHUB_SHA" --notes "Primeira versão. Veja no README o que já faz e o que ainda não faz."
-          gh release upload v0.1.0 Atalaia-Windows.zip Atalaia-Mac.zip --clobber
+      # cada sistema publica o seu assim que termina, sem esperar o outro
+      - shell: bash
+        run: |
+          gh release view v0.1.0 >/dev/null 2>&1 || gh release create v0.1.0 --title "Atalaia 0.1" --target "$GITHUB_SHA" --notes "Primeira versão. Veja no README o que já faz e o que ainda não faz." || gh release view v0.1.0 >/dev/null
+          gh release upload v0.1.0 "Atalaia-${{ matrix.nome }}.zip" --clobber
