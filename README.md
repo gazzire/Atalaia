@@ -1,6 +1,10 @@
 # Atalaia
 
-**Avisa antes do perigo entrar.**
+**Avisa antes do perigo entrar.** *Warns you before danger gets in.*
+
+Do Brasil para o mundo. Português e inglês.
+
+> **English:** Atalaia scans MCP servers, AI skills and agents before you install them, locally, without running them. Pick English on the first screen. Downloads are in [Releases](https://github.com/gazzire/Atalaia/releases). No scan guarantees 100%.
 
 ⭐ Estrelas não são sinal de segurança.
 
