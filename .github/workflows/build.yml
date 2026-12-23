@@ -1,0 +1,57 @@
+name: Instaláveis
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['comunidade.json', '**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            nome: Windows
+          - os: macos-latest
+            nome: Mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install psutil pyinstaller
+      - run: python -m unittest discover -s tests
+      - if: matrix.nome == 'Windows'
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name Atalaia atalaia.py
+          $p = Start-Process dist/Atalaia.exe -ArgumentList '--versao' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          Compress-Archive dist/Atalaia.exe Atalaia-Windows.zip
+      - if: matrix.nome == 'Mac'
+        run: |
+          pyinstaller --noconfirm --windowed --name Atalaia atalaia.py
+          dist/Atalaia.app/Contents/MacOS/Atalaia --versao
+          ditto -c -k --keepParent dist/Atalaia.app Atalaia-Mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atalaia-${{ matrix.nome }}
+          path: Atalaia-${{ matrix.nome }}.zip
+  publicar:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: |
+          gh release view v0.1.0 >/dev/null 2>&1 || gh release create v0.1.0 --title "Atalaia 0.1" --target "$GITHUB_SHA" --notes "Primeira versão. Veja no README o que já faz e o que ainda não faz."
+          gh release upload v0.1.0 Atalaia-Windows.zip Atalaia-Mac.zip --clobber
