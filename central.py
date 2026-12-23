@@ -86,8 +86,8 @@ def inicio_automatico(ligar=None):
     """Sem argumento, informa se está ligado. Vem desligado: quem liga é a pessoa."""
     if sys.platform == "win32":
         import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
-                            winreg.KEY_READ | winreg.KEY_SET_VALUE) as r:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
+                                winreg.KEY_READ | winreg.KEY_SET_VALUE) as r:
             if ligar is True:
                 winreg.SetValueEx(r, "Atalaia", 0, winreg.REG_SZ, subprocess.list2cmdline(comando_inicio()))
             elif ligar is False:
