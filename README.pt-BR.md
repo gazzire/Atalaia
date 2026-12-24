@@ -70,5 +70,3 @@ Use o botão **Compartilhar**. Cada envio é revisado antes de entrar em `comuni
 É opinião sobre uma versão exata, nunca garantia.
 
 Licença Apache-2.0.
-
----
